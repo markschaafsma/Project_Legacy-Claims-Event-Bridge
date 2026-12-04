@@ -1,0 +1,35 @@
+server:
+  port: 8080
+  # Stop accepting new traffic and allow active requests to finish
+  shutdown: graceful
+
+spring:
+  application:
+    name: legacy-simulator
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/legacy_claims
+    username: legacy_app
+    password: legacy_app_pw
+
+  # The maximum time the server will wait for tasks to finish (e.g., 30 seconds)
+  lifecycle:
+    timeout-per-shutdown-phase: 10s
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    defer-datasource-initialization: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  sql:
+    init:
+      mode: always
+      # Only fires on a truly empty table — see data.sql's guard clause.
+
+logging:
+  level:
+    com.portfolio.legacysimulator: INFO
