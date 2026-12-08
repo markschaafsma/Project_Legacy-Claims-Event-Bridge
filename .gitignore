@@ -1,3 +1,16 @@
-# Project exclude paths
+# Build Outputs
 /legacy-simulator/target/
 /out/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# macOS
+#  .DS_Store - MacOS Finder generated Desktop Services Store files
+#    NB: Although included here, it's also been included in a global .gitignore
+#    i.e ~/.gitignore_global
+.DS_Store
+.AppleDouble
+.LSOverride
+._*

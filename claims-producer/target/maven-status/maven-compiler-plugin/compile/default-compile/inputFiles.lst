@@ -1,0 +1,10 @@
+/Users/mark/Development/Projects/legacy-claims-event-bridge/claims-producer/src/main/java/com/portfolio/claimsproducer/ClaimsProducerApplication.java
+/Users/mark/Development/Projects/legacy-claims-event-bridge/claims-producer/src/main/java/com/portfolio/claimsproducer/config/KafkaProducerConfig.java
+/Users/mark/Development/Projects/legacy-claims-event-bridge/claims-producer/src/main/java/com/portfolio/claimsproducer/model/ClaimTrackingState.java
+/Users/mark/Development/Projects/legacy-claims-event-bridge/claims-producer/src/main/java/com/portfolio/claimsproducer/model/LegacyClaim.java
+/Users/mark/Development/Projects/legacy-claims-event-bridge/claims-producer/src/main/java/com/portfolio/claimsproducer/model/PollState.java
+/Users/mark/Development/Projects/legacy-claims-event-bridge/claims-producer/src/main/java/com/portfolio/claimsproducer/poller/ClaimPoller.java
+/Users/mark/Development/Projects/legacy-claims-event-bridge/claims-producer/src/main/java/com/portfolio/claimsproducer/repository/ClaimTrackingRepository.java
+/Users/mark/Development/Projects/legacy-claims-event-bridge/claims-producer/src/main/java/com/portfolio/claimsproducer/repository/LegacyClaimRepository.java
+/Users/mark/Development/Projects/legacy-claims-event-bridge/claims-producer/src/main/java/com/portfolio/claimsproducer/repository/PollStateRepository.java
+/Users/mark/Development/Projects/legacy-claims-event-bridge/claims-producer/target/generated-sources/avro/com/portfolio/claims/events/ClaimStatusChanged.java
