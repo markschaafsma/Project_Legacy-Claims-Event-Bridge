@@ -1,0 +1,56 @@
+services:
+
+  # --- The "legacy" datastore ---------------------------------------------
+  postgres:
+    image: postgres:16
+    container_name: legacy-claims-db
+    environment:
+      POSTGRES_DB: legacy_claims
+      POSTGRES_USER: legacy_app
+      POSTGRES_PASSWORD: legacy_app_pw
+    ports:
+      - "5432:5432"
+    volumes:
+      - legacy_claims_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U legacy_app -d legacy_claims"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- Kafka (KRaft mode, no Zookeeper needed) — used from Week 2 onward --
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: claims-kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+    volumes:
+      - claims_kafka_data:/var/lib/kafka/data
+
+  # --- Schema Registry — used from Week 2 onward --------------------------
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.6.1
+    container_name: claims-schema-registry
+    depends_on:
+      - kafka
+    ports:
+      - "8081:8081"
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+
+volumes:
+  legacy_claims_data:
+  claims_kafka_data:

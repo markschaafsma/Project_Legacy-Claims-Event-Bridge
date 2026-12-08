@@ -1,8 +1,3 @@
-server:
-  port: 8080
-  # Stop accepting new traffic and allow active requests to finish
-  shutdown: graceful
-
 spring:
   application:
     name: legacy-simulator
@@ -11,10 +6,6 @@ spring:
     url: jdbc:postgresql://localhost:5432/legacy_claims
     username: legacy_app
     password: legacy_app_pw
-
-  # The maximum time the server will wait for tasks to finish (e.g., 30 seconds)
-  lifecycle:
-    timeout-per-shutdown-phase: 10s
 
   jpa:
     hibernate:

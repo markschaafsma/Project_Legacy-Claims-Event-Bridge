@@ -15,13 +15,13 @@ directly. This project builds that bridge, end to end.
 
 ```
 [Legacy Simulator] --(DB polling)--> [Producer] --(Kafka/Avro)--> [Consumer] --> [Read Model API]
-   Postgres                                                                         Postgres + REST
+   Postgres                                                                       Postgres + REST
 ```
 
 | Week | Component | Status |
 |------|-----------|--------|
-| 1 | Legacy simulator (this README) | ✅ |
-| 2 | Poller + Kafka producer | ⏳ |
+| 1 | Legacy simulator | ✅ |
+| 2 | Poller + Kafka producer | ✅ |
 | 3 | Consumer + read model + REST API | ⏳ |
 | 4 | Testcontainers integration tests | ⏳ |
 
@@ -100,7 +100,7 @@ Ctrl-C                     # In terminal when app started from that terminal (wi
 \q                         # to quit the psql session
 ````
 
-#### Docker Containers Shutdown 
+#### Docker Containers Shutdown
 
 ```bash
 docker compose down        # stop containers, keep data
@@ -119,15 +119,110 @@ mvn -N wrapper:wrapper
 That commits `mvnw`/`mvnw.cmd` so the run command becomes `./mvnw spring-boot:run`
 and anyone cloning the repo doesn't need Maven installed globally.
 
-## Next: Week 2
+## Week 2: Poller + Kafka Producer
 
-Build a separate `producer` Spring Boot service that:
-- Polls `claims` for rows where `updated_at` is newer than the last poll
-  (track the high-water mark somewhere — a small `poll_state` table is the
-  simplest legacy-safe option, since you can't modify the legacy schema in a
-  real scenario)
-- Publishes each change as an Avro event to a `claim-status-changed` Kafka
-  topic, using the Schema Registry already running in `docker-compose.yml`
+`claims-producer/` is a separate Spring Boot service — no shared code with
+`legacy-simulator`, deliberately, since in a real integration project you
+rarely get to touch the legacy team's codebase.
 
-Kafka and Schema Registry are already defined and running from Week 1's
-`docker compose up` — no changes needed to the compose file for Week 2.
+### What it does
+
+- Polls `public.claims` (the legacy table) every 15s for rows changed since
+  the last confirmed high-water mark
+- Publishes each change as an Avro `ClaimStatusChanged` event to the
+  `claim-status-changed` Kafka topic, validated against Schema Registry
+- Tracks its own state in a separate `integration` schema in the *same*
+  Postgres database — `poll_state` (high-water mark) and `claim_tracking`
+  (last known status per claim, so `previousStatus` survives a restart)
+- Never writes to, alters, or owns anything in the legacy `public` schema —
+  enforced three ways: a read-only `LegacyClaim` entity marked `@Immutable`,
+  a repository interface that doesn't even expose `save()`/`delete()`, and
+  `ddl-auto: none` in its own JPA config
+
+### Delivery semantics (read this before you run it)
+
+This is **at-least-once** delivery, on purpose. If a Kafka publish fails
+mid-batch, the poller stops advancing its high-water mark right there —
+it does not skip ahead. That row (and anything after it in that batch) gets
+picked up and republished on the next cycle. The trade-off: a downstream
+consumer (Week 3) must be idempotent, since it may see the same event twice.
+
+**Known limitation:** if a claim changes status twice between two 15s poll
+cycles, only the latest state is observed — the intermediate transition is
+lost. Fixing that properly means reading the database's transaction log
+(CDC, e.g. Debezium) instead of polling snapshots. Polling was the right
+call for this project: no extra infrastructure, and no elevated DB access
+that you often won't have on a real legacy system.
+
+### Run it
+
+```bash
+# Kafka + Schema Registry are already defined in docker-compose.yml from
+# Week 1 — if they're not already running:
+docker compose up -d
+
+cd claims-producer
+mvn spring-boot:run
+```
+
+### Verify it's working
+
+1. **Confirm the schema registered:**
+
+   ```bash
+   curl -s http://localhost:8081/subjects | jq
+   # → ["claim-status-changed-value"]
+
+   curl -s http://localhost:8081/subjects/claim-status-changed-value/versions/latest | jq
+   ```
+
+2. **Watch the producer's own state update** (separate terminal):
+
+   ```bash
+   docker exec -it legacy-claims-db psql -U legacy_app -d legacy_claims
+
+   SELECT * FROM integration.poll_state;
+   SELECT * FROM integration.claim_tracking ORDER BY claim_number;
+   ```
+
+   `last_polled_at` should advance every ~15-30s while `legacy-simulator` is
+   running and moving claims through statuses.
+
+3. **Confirm messages are landing on the topic** (byte count is enough at
+   this stage — Avro-encoded values won't print cleanly without a schema-aware
+   consumer, which Week 3's consumer service provides properly):
+
+   ```bash
+   docker exec -it claims-kafka kafka-run-class kafka.tools.GetOffsetShell \
+     --broker-list localhost:9092 --topic claim-status-changed
+   ```
+
+   The offset should keep climbing as `legacy-simulator` produces more
+   changes.
+
+   Alternatively, open confluent in a browser and inspect there:
+   ```
+   http://localhost:9021/clusters
+   ``` 
+
+4. **Test the at-least-once behaviour deliberately:** stop `claims-producer`
+   mid-run (Ctrl+C), let `legacy-simulator` advance a few more claims, then
+   restart the producer. Check `integration.poll_state` before and after —
+   you should see it pick up exactly where it left off, not from zero and
+   not skipping the claims that changed while it was down.
+
+### Shut down
+
+Same as Week 1 — `docker compose down` (or `-v` to wipe all data, including
+`integration.*` tables, and reseed fresh next run).
+
+## Next: Week 3
+
+Build a `claims-consumer` service that:
+- Consumes `claim-status-changed` events (Avro, schema-aware deserializer)
+- Builds a denormalized read model in its own database/schema
+- Exposes it via `GET /claims/{id}/status` and `GET /claims/{id}/history`
+- Must be idempotent — dedupe on `(claimNumber, changedAt)` — since the
+  producer guarantees at-least-once, not exactly-once, delivery
+
+No changes needed to `docker-compose.yml` for Week 3.
