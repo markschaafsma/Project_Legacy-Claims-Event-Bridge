@@ -1,0 +1,14 @@
+{
+  "type": "record",
+  "name": "ClaimStatusChanged",
+  "namespace": "com.portfolio.claims.events",
+  "doc": "Emitted whenever the legacy claims system's batch job moves a claim to a new status. previousStatus is null the first time a given claim is ever seen by the producer.",
+  "fields": [
+    { "name": "claimNumber",    "type": "string" },
+    { "name": "claimantName",   "type": "string" },
+    { "name": "previousStatus", "type": ["null", "string"], "default": null },
+    { "name": "newStatus",      "type": "string" },
+    { "name": "amount",         "type": "string", "doc": "Decimal serialized as a plain string (e.g. '1250.00') to avoid Avro logical-type/precision friction in a v1 schema." },
+    { "name": "changedAt",      "type": "long", "doc": "Epoch millis, taken from the legacy row's updated_at." }
+  ]
+}

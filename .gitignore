@@ -1,6 +1,7 @@
 # Build Outputs
 /legacy-simulator/target/
 /claims-producer/target/
+/claims-consumer/target/
 /out/
 
 # IntelliJ IDEA

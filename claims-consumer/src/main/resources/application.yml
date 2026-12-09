@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: claims-consumer
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/legacy_claims
+    username: legacy_app
+    password: legacy_app_pw
+
+  jpa:
+    hibernate:
+      # Same pattern as claims-producer: this service's schema (readmodel)
+      # is managed explicitly via schema.sql, not Hibernate DDL.
+      ddl-auto: none
+    show-sql: true
+    open-in-view: false
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: claims-consumer-group
+    properties:
+      schema.registry.url: http://localhost:8081
+
+app:
+  claims:
+    topic: claim-status-changed
+
+server:
+  port: 8080
+
+logging:
+  level:
+    com.portfolio.claimsconsumer: INFO

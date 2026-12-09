@@ -22,7 +22,7 @@ directly. This project builds that bridge, end to end.
 |------|-----------|--------|
 | 1 | Legacy simulator | ✅ |
 | 2 | Poller + Kafka producer | ✅ |
-| 3 | Consumer + read model + REST API | ⏳ |
+| 3 | Consumer + read model + REST API | ✅ |
 | 4 | Testcontainers integration tests | ⏳ |
 
 ## Week 1: Legacy Simulator
@@ -168,7 +168,6 @@ mvn spring-boot:run
 ### Verify it's working
 
 1. **Confirm the schema registered:**
-
    ```bash
    curl -s http://localhost:8081/subjects | jq
    # → ["claim-status-changed-value"]
@@ -177,7 +176,6 @@ mvn spring-boot:run
    ```
 
 2. **Watch the producer's own state update** (separate terminal):
-
    ```bash
    docker exec -it legacy-claims-db psql -U legacy_app -d legacy_claims
 
@@ -188,22 +186,20 @@ mvn spring-boot:run
    `last_polled_at` should advance every ~15-30s while `legacy-simulator` is
    running and moving claims through statuses.
 
-3. **Confirm messages are landing on the topic** (byte count is enough at
-   this stage — Avro-encoded values won't print cleanly without a schema-aware
-   consumer, which Week 3's consumer service provides properly):
+3. **Confirm messages are landing on the topic.** Easiest option: open
+   [Confluent Control Center](http://localhost:9021) and browse the
+   `claim-status-changed` topic directly — it decodes Avro automatically
+   using Schema Registry, so you can read actual event contents without
+   writing a consumer first. Command-line alternative (offset count only,
+   since raw Avro bytes won't print cleanly without a schema-aware
+   consumer):
 
    ```bash
    docker exec -it claims-kafka kafka-run-class kafka.tools.GetOffsetShell \
      --broker-list localhost:9092 --topic claim-status-changed
    ```
-
-   The offset should keep climbing as `legacy-simulator` produces more
-   changes.
-
-   Alternatively, open confluent in a browser and inspect there:
-   ```
-   http://localhost:9021/clusters
-   ``` 
+   Either way, you should see activity climbing as `legacy-simulator`
+   produces more changes.
 
 4. **Test the at-least-once behaviour deliberately:** stop `claims-producer`
    mid-run (Ctrl+C), let `legacy-simulator` advance a few more claims, then
@@ -216,13 +212,170 @@ mvn spring-boot:run
 Same as Week 1 — `docker compose down` (or `-v` to wipe all data, including
 `integration.*` tables, and reseed fresh next run).
 
-## Next: Week 3
+## Week 3: Consumer + Read Model + REST API
 
-Build a `claims-consumer` service that:
-- Consumes `claim-status-changed` events (Avro, schema-aware deserializer)
-- Builds a denormalized read model in its own database/schema
-- Exposes it via `GET /claims/{id}/status` and `GET /claims/{id}/history`
-- Must be idempotent — dedupe on `(claimNumber, changedAt)` — since the
-  producer guarantees at-least-once, not exactly-once, delivery
+`claims-consumer/` is the third standalone service — same pattern as the
+other two, no shared code. It consumes events, builds a read model, and
+exposes it over REST. This is the component that makes the project
+demo-able end to end: you can now actually ask "what's the status of claim
+X" and get an answer.
 
-No changes needed to `docker-compose.yml` for Week 3.
+### What it does
+
+- `@KafkaListener` consumes `claim-status-changed` events with a dedicated
+  consumer group (`claims-consumer-group`)
+- Applies each event to two tables in its own `readmodel` schema:
+  - `claim_current_state` — one row per claim, upserted on every event.
+    Backs `GET /claims/{claimNumber}/status`.
+  - `claim_history` — append-only, one row per event actually applied.
+    Backs `GET /claims/{claimNumber}/history`.
+- Manually acknowledges each message only after both writes commit — if the
+  transaction fails, the offset is never advanced, and Kafka redelivers
+
+### Idempotency (the part that actually matters here)
+
+The producer guarantees **at-least-once** delivery (see Week 2). This
+consumer will see duplicate events — that's expected, not a bug to chase.
+The guard: an event is only applied if its `changedAt` is strictly after
+the claim's current `last_event_at` in `claim_current_state`. A duplicate
+event's `changedAt` equals what's already stored, so it's silently
+skipped — no error, no dead-letter, just a no-op.
+
+**Ordering** is safe to rely on because the producer keys every Kafka
+message by `claimNumber`, and Kafka guarantees ordering within a partition.
+All events for one claim land in the same partition and arrive in order.
+That guarantee would break if the topic were ever repartitioned, or if the
+producer stopped keying by `claimNumber` — worth being able to say this
+explicitly in an interview rather than treating ordering as a generic,
+unconditional Kafka guarantee.
+
+### Run it
+
+```bash
+# Postgres, Kafka, Schema Registry, Control Center already running from
+# Weeks 1-2 — if not:
+docker compose up -d
+
+cd claims-consumer
+mvn spring-boot:run
+```
+
+### Verify it's working
+
+1. **Check the REST API directly** — pick any claim number from
+   `legacy-simulator`'s seed data (e.g. `CLM-1001`) once it's had time to
+   move through a few statuses:
+   ```bash
+   curl -s http://localhost:8080/claims/CLM-1001/status | jq
+   curl -s http://localhost:8080/claims/CLM-1001/history | jq
+   ```
+
+2. **Confirm idempotency directly, not just by assertion.** Stop
+   `claims-consumer` (Ctrl+C) before it's processed everything, then
+   restart it. Because `enable.auto.commit=false` and acks only happen
+   after a successful write, any event that was consumed but not yet
+   acked will be redelivered. Check `claim_history` row counts before and
+   after restart — they should **not** double, even though some events
+   were reprocessed. This is the single best idempotency demo you can show
+   in an interview: it's not a claim, it's a thing you can reproduce live.
+
+3. **Confirm rebuild-from-scratch works** (good live-demo trick): stop the
+   consumer, wipe its read model, and reset its consumer group to replay
+   the full topic from the start:
+   ```bash
+   docker exec -it legacy-claims-db psql -U legacy_app -d legacy_claims \
+     -c "TRUNCATE readmodel.claim_current_state, readmodel.claim_history;"
+
+   docker exec -it claims-kafka kafka-consumer-groups \
+     --bootstrap-server localhost:9092 \
+     --group claims-consumer-group \
+     --topic claim-status-changed \
+     --reset-offsets --to-earliest --execute
+
+   cd claims-consumer && mvn spring-boot:run
+   ```
+   The read model should rebuild itself to match current state from the
+   full event history — demonstrating that the read model is a *projection*
+   of the event log, not the source of truth itself.
+
+### Shut down
+
+Same as Weeks 1-2.
+
+## Appendix: the shared-schema-module alternative (not built here)
+
+`claims-producer` and `claims-consumer` each keep their own copy of
+`claim-status-changed.avsc`. That's a deliberate choice for a 3-service
+portfolio project (see Week 3 scoping discussion), but it's worth knowing
+what the "correct for a real multi-team system" version looks like, since
+this is a fair interview question.
+
+**What changes:**
+
+```
+legacy-claims-event-bridge/
+  claims-events-schema/      <- NEW: a 4th Maven module
+    pom.xml
+    src/main/avro/claim-status-changed.avsc
+  claims-producer/
+    pom.xml                  <- depends on claims-events-schema, no .avsc of its own
+  claims-consumer/
+    pom.xml                  <- depends on claims-events-schema, no .avsc of its own
+  pom.xml                    <- NEW: parent POM with <modules> listing all four
+```
+
+`claims-events-schema`'s only job is to hold the `.avsc` file and run the
+`avro-maven-plugin` to generate and package the `ClaimStatusChanged` Java
+class into a JAR. `claims-producer` and `claims-consumer` then depend on
+that JAR as an ordinary Maven dependency instead of generating their own
+copy of the class:
+
+```xml
+<dependency>
+    <groupId>com.portfolio</groupId>
+    <artifactId>claims-events-schema</artifactId>
+    <version>${project.version}</version>
+</dependency>
+```
+
+A root `pom.xml` with `<packaging>pom</packaging>` and a `<modules>` list
+ties all four together so `mvn install` from the root builds them in the
+correct dependency order.
+
+**What this actually buys you:**
+- One canonical copy of the schema — can't have producer and consumer
+  silently drift onto different versions of the same `.avsc`
+- Schema changes become a single, reviewable diff in one place
+
+**What it costs — and why it's a genuine trade-off, not a strict
+upgrade:**
+- `claims-events-schema` has to be `mvn install`-ed (or published to a
+  repository) *before* the other two modules can build — a real step your
+  CI pipeline needs to know about, not just a folder you can edit freely
+- Changing the schema now requires bumping a module version and
+  re-releasing it before producer or consumer can even compile against the
+  new shape — compared to Option A, where you edit a file in place and
+  rebuild that one service
+- In a real organisation this coordination is usually solved one level up
+  — a schema registry with enforced compatibility rules (which this project
+  already has, via Confluent Schema Registry) partly substitutes for a
+  shared Maven module, since compatibility is checked at publish time
+  regardless of whether the Java class itself is shared or duplicated
+
+**The honest interview answer:** "I duplicated the schema file across two
+services because this is a 3-service solo project and the coordination
+overhead of a shared module isn't worth it at this scale. In a real
+multi-team system I'd extract a shared schema module or an IDL-first
+pipeline, and lean on Schema Registry's compatibility enforcement to catch
+drift at publish time regardless." That sentence demonstrates you understand
+the trade-off rather than not knowing the pattern exists.
+
+## Next: Week 4
+
+Testcontainers-based integration tests: spin up real Postgres, Kafka, and
+Schema Registry in the test lifecycle (not mocks) and verify the full
+pipeline — a claim status change in the simulator's DB eventually appears
+correctly in the consumer's REST API. This is the single highest-signal
+addition to the portfolio: most legacy-era engineers still mock the Kafka
+client in tests, and being able to say "no, I spun up a real broker" is a
+concrete differentiator.
