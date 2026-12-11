@@ -36,7 +36,7 @@ a real integration engineer would.
 
 ### What it does
 
-- Seeds 20 claims in `SUBMITTED` status on first startup
+- Seeds 30 claims in `SUBMITTED` status on first startup
 - Every 30 seconds, a scheduled job randomly advances a subset of in-flight
   claims: `SUBMITTED → UNDER_REVIEW → APPROVED / DENIED`
 - Logs each transition to the console so you can watch it work

@@ -6,8 +6,7 @@ import com.portfolio.claimsconsumer.model.ClaimHistoryEntry;
 import com.portfolio.claimsconsumer.repository.ClaimCurrentStateRepository;
 import com.portfolio.claimsconsumer.repository.ClaimHistoryRepository;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Component;
@@ -35,11 +34,10 @@ import java.util.Optional;
  * producer ever stopped keying by claimNumber — worth stating explicitly
  * rather than leaving as an implicit assumption.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ClaimEventConsumer {
-
-    private static final Logger log = LoggerFactory.getLogger(ClaimEventConsumer.class);
 
     private final ClaimCurrentStateRepository currentStateRepository;
     private final ClaimHistoryRepository historyRepository;

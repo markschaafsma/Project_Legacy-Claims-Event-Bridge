@@ -23,10 +23,14 @@ INSERT INTO claims (claim_number, claimant_name, status, amount, created_at, upd
     ('CLM-1018', 'Rosa Delgado',    'SUBMITTED', 275.00,   now(), now()),
     ('CLM-1019', 'Sione Taufa',     'SUBMITTED', 9450.00,  now(), now()),
     ('CLM-1020', 'Tara McAllister', 'SUBMITTED', 1600.00,  now(), now()),
-    ('CLM-1021', 'John Xxxx',       'SUBMITTED', 1800.00,  now(), now()),
-    ('CLM-1022', 'Brian Yyyy',      'SUBMITTED', 600.00,   now(), now()),
-    ('CLM-1023', 'Kim Zzzzz',       'SUBMITTED', 4600.00,  now(), now()),
-    ('CLM-1024', 'Chris Aaaaaa',    'SUBMITTED', 2300.00,  now(), now()),
-    ('CLM-1025', 'Nathan Bbbbb',    'SUBMITTED', 4400.00,  now(), now()),
-    ('CLM-1026', 'Lucy Ccccccc',    'SUBMITTED', 900.00,   now(), now())
+    ('CLM-1021', 'John Brown',      'SUBMITTED', 1800.00,  now(), now()),
+    ('CLM-1022', 'Brian Freedman',  'SUBMITTED', 600.00,   now(), now()),
+    ('CLM-1023', 'Kim Lazenby',     'SUBMITTED', 4600.00,  now(), now()),
+    ('CLM-1024', 'Chris Reiah',     'SUBMITTED', 2300.00,  now(), now()),
+    ('CLM-1025', 'Nathan Lyon',     'SUBMITTED', 4400.00,  now(), now()),
+    ('CLM-1026', 'Lucy Ball',       'SUBMITTED', 900.00,   now(), now()),
+    ('CLM-1027', 'John Osbourne',   'SUBMITTED', 3250.00,  now(), now()),
+    ('CLM-1028', 'Sara Lorenz',     'SUBMITTED', 1856.00,  now(), now()),
+    ('CLM-1029', 'James Tallerico', 'SUBMITTED', 890.00,   now(), now()),
+    ('CLM-1030', 'Jim James',       'SUBMITTED', 4150.00,  now(), now())
 ON CONFLICT (claim_number) DO NOTHING;
