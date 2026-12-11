@@ -19,6 +19,13 @@ services:
       retries: 10
 
   # --- Kafka (KRaft mode, no Zookeeper needed) — used from Week 2 onward --
+  # INTERNAL listener: how other containers (schema-registry, control-center)
+  # reach Kafka over the Docker network, using the "kafka" hostname.
+  # EXTERNAL listener: how host-side processes (your IDE, mvn spring-boot:run)
+  # reach Kafka at localhost:9092. The original single-listener config
+  # advertised "kafka:9092" to everyone, including host clients — and "kafka"
+  # doesn't resolve outside the Docker network, so host-side producers/
+  # consumers failed after the initial connection. This is the standard fix.
   kafka:
     image: confluentinc/cp-kafka:7.6.1
     container_name: claims-kafka
@@ -49,14 +56,15 @@ services:
       - "8081:8081"
     environment:
       SCHEMA_REGISTRY_HOST_NAME: schema-registry
-      # Point the bootstrap server to the INTERNAL port
-      # but use PLAINTEXT:// instead of INTERNAL://
+      # Connects over the Docker network via the INTERNAL listener's port
+      # (29092), but the protocol name in this property must still match an
+      # entry in Kafka's own security protocol map — PLAINTEXT, not INTERNAL.
       SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:29092
       SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
 
-  # ---- Confluent Control Centre - Added by MS --------------------
+  # --- Confluent Control Center — visual topic/consumer-group inspection --
   control-center:
-    image: confluentinc/cp-enterprise-control-center:7.5.0
+    image: confluentinc/cp-enterprise-control-center:7.6.1
     hostname: control-center
     container_name: control-center
     depends_on:

@@ -4,6 +4,23 @@ A portfolio project demonstrating current backend-integration practice against
 a simulated legacy system: polling-based change detection, Kafka event streaming
 with schema safety, and Testcontainers-based integration testing.
 
+## Week 3 Implementation Notes
+
+### Project Now has Three Modules
+
+```
+claims-consumer      # set to java 21
+claims-producer      # set to Java 21
+legacy-simulator     # set to Java 17 - Given it simulates a legacy app, maybe set back to Java 8!
+```
+
+### Points of Note
+
+1) Implementation went smoothly, no compile or executions issues.
+2) Week 3 added Confluent, which I had added myself in week 2.
+3) Added further Claims to the legacy-simulator app to allow more time to monitor
+   and review processing.
+
 ## Week 2 Implementation Notes
 
 ### Project Now has Two Modules
